@@ -1,6 +1,6 @@
 //Note: Vertices will be called ver
-#include "../lib/AdjList.hpp"
-
+#include "../include/AdjList.hpp"
+//I'm not sure about this yet, so yeah
 #include <iostream>
 
 void addEdge(adjList& list, int thisVer, int standBy, bool directed, int pay){
