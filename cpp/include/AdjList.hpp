@@ -5,7 +5,7 @@
 
 struct weight{
     int name;
-    int cost; 
+    int cost;
 };
 
 struct adjList{
