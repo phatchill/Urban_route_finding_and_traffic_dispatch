@@ -2,7 +2,7 @@
 #define inputData_h
 #include <string>
 
-struct edges{
+struct edge{
     int u, v;
     double length, travel_time;
     bool one_way;
@@ -18,7 +18,7 @@ enum class poiType{
 };
 //using enum for now, may upgrade later
 
-struct nodes{
+struct node{
     int id;
     double lat, lon;
     poiType poi_type;
