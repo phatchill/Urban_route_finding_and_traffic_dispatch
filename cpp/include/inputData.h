@@ -18,6 +18,12 @@ enum class poiType{
 };
 //using enum for now, may upgrade later
 
+enum class mode{
+    LENGTH,
+    TIME,
+    COST
+};
+
 struct node{
     int id;
     double lat, lon;
