@@ -1,4 +1,4 @@
-#include "../include/ShortestPath.h"
+#include "../include/bellman_ford.h"
 #include <algorithm>
 
 //Func to give right number

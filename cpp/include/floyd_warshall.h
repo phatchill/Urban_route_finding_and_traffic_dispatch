@@ -1,7 +1,7 @@
 #pragma once
 #include <vector>
 #include "graph.h"
-#include "ShortestPath.h" // Tái sử dụng enum class WeightMode
+#include "bellman_ford.h" // Tái sử dụng enum class WeightMode
 
 struct FWResult {
     bool hasNegCycle = false;                   // true nếu có đỉnh i có dist[i][i] < 0
