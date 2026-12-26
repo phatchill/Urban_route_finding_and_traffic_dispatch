@@ -122,8 +122,7 @@ def main():
     edge_count = export_edges(G, id_map, edges_path)
     print(f"Exported {len(id_map)} nodes and {edge_count} edges to {nodes_path} and {edges_path}.")
 
-    # Uncomment below to also export the boundary polygon
-    # export_border(PLACE, os.path.join(DATA_DIR, "border.json"))
+    export_border(PLACE, os.path.join(DATA_DIR, "border.json"))
 
 
 if __name__ == "__main__":
