@@ -8,3 +8,6 @@ file(GLOB SRC_FILES src/*.cpp)
 add_executable(main ${SRC_FILES})
 
 add_executable(run_tests tests/test_main.cpp)
+
+# BFS/DFS: chương trình dòng lệnh để chạy thử
+add_executable(bfs_dfs_cli tools/bfs_dfs_cli.cpp src/graph.cpp src/bfs_dfs.cpp)
