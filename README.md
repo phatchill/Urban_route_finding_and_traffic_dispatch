@@ -6,7 +6,11 @@
 ## Thành viên
 | MSSV | Họ tên | Phân công |
 |------|--------|-----------|
-|      |        |           |
+| N25DECE048| Nguyễn Hàm Anh Dũng       |           |
+| N25DECE049| Thái Dương Tuấn Dũng      |           |
+| N25DECE062| Vũ Lê Thành Phát          |           |
+| N25DECE082| Ngô Trí Long              |           |
+| N25DECE086| Nguyễn Phương Quốc Vương  |           |
 
 ## Build & chạy C++
 ```bash
