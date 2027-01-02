@@ -1,0 +1,11 @@
+Computer label: @COMPUTER_NAME@
+Operating system: @OPERATING_SYSTEM@
+Architecture: @ARCHITECTURE@
+Processor: @PROCESSOR@
+Logical CPU count: @LOGICAL_CPUS@
+Physical CPU cores: fill in
+Installed RAM: fill in
+GPU: fill in or N/A
+C++ compiler and version: see cpp/build-benchmark/CMakeCache.txt
+Build configuration: Release
+Additional notes: fill in
