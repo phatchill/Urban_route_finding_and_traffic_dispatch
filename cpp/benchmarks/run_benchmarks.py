@@ -4,11 +4,13 @@ import datetime as dt
 import math
 import os
 import platform
+import queue
 import re
 import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -221,6 +223,8 @@ def parse_worker_output(stdout):
         fields = line.split(",")
         if fields[0] == "META" and len(fields) == 3:
             metadata = {"nodes": fields[1], "arcs": fields[2]}
+        elif line == "WARMUP_DONE":
+            continue
         elif fields[0] == "RUN" and len(fields) == 5:
             try:
                 runs.append(
@@ -267,8 +271,23 @@ def margin_of_error_95(values):
     return critical_value * standard_error
 
 
+def _pump_stream(stream, target_queue):
+    try:
+        for line in stream:
+            target_queue.put(line.rstrip("\r\n"))
+    finally:
+        stream.close()
+        target_queue.put(None)
+
+
+def _collect_stderr(stream, chunks):
+    try:
+        chunks.append(stream.read())
+    finally:
+        stream.close()
+
+
 def run_batch(worker, dataset, dataset_dir, algorithm, timeout_seconds):
-    start = time.perf_counter()
     process = subprocess.Popen(
         [str(worker), str(dataset_dir), algorithm],
         cwd=ROOT,
@@ -277,22 +296,61 @@ def run_batch(worker, dataset, dataset_dir, algorithm, timeout_seconds):
         text=True,
         encoding="utf-8",
         errors="replace",
+        bufsize=1,
     )
+    stdout_queue = queue.Queue()
+    stderr_chunks = []
+    stdout_thread = threading.Thread(
+        target=_pump_stream, args=(process.stdout, stdout_queue), daemon=True
+    )
+    stderr_thread = threading.Thread(
+        target=_collect_stderr, args=(process.stderr, stderr_chunks), daemon=True
+    )
+    stdout_thread.start()
+    stderr_thread.start()
+
+    stdout_lines = []
     timed_out = False
-    try:
-        stdout, stderr = process.communicate(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        process.kill()
-        stdout, stderr = process.communicate()
-    wall_ms = (time.perf_counter() - start) * 1000.0
+    timeout_stage = ""
+    phase_ms = 0.0
+    eof = False
+
+    def next_phase_label():
+        if not any(line.startswith("META,") for line in stdout_lines):
+            return "graph load"
+        if "WARMUP_DONE" not in stdout_lines:
+            return "warmup"
+        completed = sum(1 for line in stdout_lines if line.startswith("RUN,"))
+        return f"run {completed + 1}"
+
+    while not eof:
+        phase_label = next_phase_label()
+        phase_start = time.perf_counter()
+        try:
+            line = stdout_queue.get(timeout=timeout_seconds)
+        except queue.Empty:
+            phase_ms = (time.perf_counter() - phase_start) * 1000.0
+            timed_out = True
+            timeout_stage = phase_label
+            process.kill()
+            break
+        if line is None:
+            eof = True
+        else:
+            stdout_lines.append(line)
+
+    process.wait()
+    stdout_thread.join(timeout=5.0)
+    stderr_thread.join(timeout=5.0)
+    stdout = "\n".join(stdout_lines)
+    stderr = "".join(stderr_chunks)
     metadata, runs, parse_errors = parse_worker_output(stdout)
 
     complete = not timed_out and process.returncode == 0 and len(runs) == RUNS and not parse_errors
     status = "OK" if complete else ("TLE" if timed_out else "ERROR")
     detail = ""
     if timed_out:
-        detail = f"batch exceeded {timeout_seconds:g}s wall-clock limit"
+        detail = f"{timeout_stage} exceeded {timeout_seconds:g}s limit"
     elif process.returncode != 0:
         detail = stderr.strip() or f"worker exited with code {process.returncode}"
     elif parse_errors:
@@ -330,7 +388,7 @@ def run_batch(worker, dataset, dataset_dir, algorithm, timeout_seconds):
                 "arcs": format_vietnamese_integer(arcs) if arcs != "" else "",
                 "algorithm": algorithm,
                 "run": status,
-                "elapsed_ms": format_vietnamese_number(wall_ms, 3) if timed_out else "",
+                "elapsed_ms": format_vietnamese_number(phase_ms, 3) if timed_out else "",
                 "checksum": "",
                 "secondary_metric": "",
                 "status": status,
@@ -386,7 +444,7 @@ def summarize_batch(batch, timeout_seconds):
 
 def write_csv(path, fields, rows):
     with path.open("w", newline="", encoding="utf-8-sig") as output:
-        writer = csv.DictWriter(output, fieldnames=fields, delimiter=";")
+        writer = csv.DictWriter(output, fieldnames=fields, delimiter=";", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -404,18 +462,31 @@ def write_run_metadata(path, label, timeout_seconds, datasets):
     except (OSError, subprocess.CalledProcessError):
         commit = "unknown"
 
+    try:
+        dirty_output = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        repo_state = "dirty" if dirty_output else "clean"
+    except (OSError, subprocess.CalledProcessError):
+        repo_state = "unknown"
+
     lines = [
         f"Machine label: {label}",
         f"Started: {started}",
         f"Repository commit: {commit}",
+        f"Repository state: {repo_state}",
         f"Python: {platform.python_version()}",
         "Build configuration: Release",
         "Runs per algorithm/dataset: 5",
-        f"Timeout per algorithm/dataset batch: {timeout_seconds:g} seconds wall clock",
+        f"Timeout per run: {timeout_seconds:g} seconds wall clock (up to {timeout_seconds * RUNS:g} seconds for {RUNS} measured runs; graph load and warmup each have the same {timeout_seconds:g}s limit)",
         "MOE: two-sided 95% Student-t interval half-width; sample standard deviation divided by sqrt(n), using completed runs.",
         "CSV locale: semicolon-delimited; Vietnamese number format uses dot thousands and comma decimals.",
         "Floyd-Warshall: excluded",
-        "Algorithm timing: C++ steady_clock around each algorithm call; CSV loading is outside the timed interval.",
+        "Algorithm timing: C++ steady_clock around each algorithm call after 1 untimed warmup call; CSV loading is outside the timed interval.",
         "Dijkstra adjacency conversion: performed once before its five timed calls.",
         "Dijkstra weights: LENGTH; the worker rejects negative or non-finite lengths.",
         "Benchmark input source and start/target: node 0; target is the final node.",
@@ -438,7 +509,7 @@ def main():
         "--timeout-seconds",
         type=float,
         default=60.0,
-        help="Wall-clock limit for each dataset/algorithm five-run batch (default: 60).",
+        help="Wall-clock limit for each run (also applied to graph load and warmup; default: 60s, max 300s for 5 measured runs).",
     )
     parser.add_argument(
         "--datasets",
@@ -453,8 +524,8 @@ def main():
     )
     args = parser.parse_args()
 
-    if args.timeout_seconds <= 0:
-        parser.error("--timeout-seconds must be greater than zero")
+    if not math.isfinite(args.timeout_seconds) or args.timeout_seconds <= 0:
+        parser.error("--timeout-seconds must be a finite number greater than zero")
 
     data_root = ROOT / "data" / "bench"
     try:
@@ -462,10 +533,10 @@ def main():
         label = safe_folder_name(args.machine_name or platform.node() or "unknown-pc")
         machine_dir = args.results_root.resolve() / label
         profile_path = machine_dir / "hardware_profile.txt"
-        profile_created = create_hardware_profile(profile_path, label)
 
         build_dir = CPP_DIR / "build-benchmark"
         worker = configure_and_build(build_dir)
+        profile_created = create_hardware_profile(profile_path, label)
         run_dir = new_run_directory(machine_dir)
 
         raw_rows = []

@@ -2,3 +2,5 @@
 cache/
 /main.cpp
 /cpp/build-benchmark/
+__pycache__/
+*.pyc

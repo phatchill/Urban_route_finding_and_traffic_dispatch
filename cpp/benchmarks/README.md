@@ -17,8 +17,10 @@ python cpp/benchmarks/run_benchmarks.py
 
 The script configures and builds the C++ `benchmark_worker` in Release mode,
 then runs five repetitions for every dataset folder under `data/bench`.
-Each dataset/algorithm batch has a 60-second wall-clock limit. A timed-out batch
-is recorded as `TLE`, and the runner continues with the remaining batches.
+Each individual run has a 60-second wall-clock limit (so up to 300 seconds total
+for the five measured runs; graph loading and the warmup call each have the same
+60-second limit). If a run times out, it is recorded as `TLE`, remaining runs for
+that batch are skipped, and the runner continues with the remaining batches.
 
 The default machine label is the computer's hostname. To choose a clearer name:
 
@@ -58,16 +60,30 @@ decimal commas remain unambiguous in spreadsheet programs.
 
 ## What is timed
 
-The C++ worker loads each graph before timing. It uses `steady_clock` around
-each algorithm call, so CSV loading and process startup are not included in
-the reported algorithm time. Dijkstra's graph-to-adjacency conversion is also
-outside its timed calls. The Python runner enforces the 60-second limit around
-the whole five-run batch, including graph loading and that conversion.
+The C++ worker loads each graph before timing, performs one untimed warmup
+call (not recorded in the CSV or summary), and then uses `steady_clock` around
+each of the five measured algorithm calls, so CSV loading and process startup
+are not included in the reported algorithm time. Dijkstra's graph-to-adjacency
+conversion is also outside its timed calls. The Python runner enforces the
+60-second limit separately for graph loading, the warmup call, and each of the
+five timed runs (up to 300 seconds for the five timed runs).
 
 Algorithms run from node `0` to the final node where a source and target are
 needed. Bellman-Ford and Dijkstra use `LENGTH`; Dijkstra checks that its edge
 weights are finite and non-negative. The two Dijkstra variants are
-`dijkstra_array` and `dijkstra_indexed_heap`.
+`dijkstra_array` and `dijkstra_indexed_heap`. If a target node is unreachable,
+Bellman-Ford reports `1e18` while Dijkstra reports `inf`.
+
+## Run reporting tests
+
+Run the unit tests from the repository root (so `cpp` is importable as a
+package):
+
+```bash
+python -m unittest cpp/benchmarks/test_reporting.py -v
+```
+
+On Linux/macOS, use `python3` if `python` is not available.
 
 To benchmark on another computer, use the same commands from that machine's
 clone. The hostname creates a separate output folder automatically; use

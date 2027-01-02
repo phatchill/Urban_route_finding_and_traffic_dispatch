@@ -14,9 +14,17 @@
 
 namespace {
 constexpr int kRuns = 5;
+volatile double gWarmupChecksum = 0.0;
+volatile long long gWarmupSecondary = 0;
 
 template <typename Run, typename Checksum, typename Secondary>
 void measure(Run run, Checksum checksum, Secondary secondary) {
+    // Untimed warmup run to reduce cold-cache/page-fault spikes on run 1.
+    const auto warmup = run();
+    gWarmupChecksum = static_cast<double>(checksum(warmup));
+    gWarmupSecondary = static_cast<long long>(secondary(warmup));
+    std::cout << "WARMUP_DONE\n" << std::flush;
+
     for (int iteration = 1; iteration <= kRuns; ++iteration) {
         const auto start = std::chrono::steady_clock::now();
         const auto result = run();
