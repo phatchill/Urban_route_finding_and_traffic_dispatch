@@ -1,0 +1,11 @@
+﻿Source code: fetched origin/main at f6a7457, built in a temporary detached worktree
+Compiler: g++ -std=c++17 -O2
+Datasets: all 10 folders under data/bench, V100 through V100000
+Runs: 5 per algorithm and dataset
+Algorithms: Bellman-Ford, BFS fewest segments, 0-1 BFS fewest turns, DFS reachability, connected components
+Floyd-Warshall was intentionally excluded.
+Timeout: 60 seconds wall-clock per algorithm/dataset batch, including graph loading and all five runs. A timed-out batch is recorded as TLE and its remaining runs are skipped. All 50 batches completed successfully; none timed out.
+Timing: the CSV elapsed_ms field measures only the algorithm call; graph loading is outside each timed interval.
+Inputs: route algorithms use node 0 as start and the last node as target. Bellman-Ford and DFS start at node 0; connected components processes the whole graph.
+Dijkstra was not included because the fetched min-heap branch contains no Dijkstra implementation (its C++ source file is empty).
+The fetched origin/main additions are not checked out into the current branch; these results benchmark that fetched source snapshot.
