@@ -43,7 +43,7 @@ results/<machine-name>/run_<timestamp>/
 It contains:
 
 - `raw_timings.csv`: each completed run, plus any TLE/error marker.
-- `summary.csv`: mean, mean ± MOE, median, minimum, and maximum time by dataset and algorithm.
+- `summary.csv`: mean, sample standard deviation (`std_ms`, `ddof=1`), 95% MOE, mean ± MOE, median, minimum, and maximum time by dataset and algorithm.
 - `run_metadata.txt`: build/run settings and the source commit.
 - `hardware_profile.txt`: a copy of the machine's hardware profile.
 
@@ -52,11 +52,13 @@ Fill in the physical CPU core count, RAM, and GPU there. Future runs copy that
 profile into their timestamped result folders. Existing result folders are not
 overwritten.
 
-The summary reports a two-sided **95% Student-t margin of error** for the mean
-timing. It uses the sample standard deviation and the number of completed runs;
-if fewer than two runs completed, MOE is left blank. CSV files use semicolons
-between columns and Vietnamese number formatting (for example `1.234,5`), so
-decimal commas remain unambiguous in spreadsheet programs.
+The summary reports both the sample standard deviation (`std_ms`, `ddof=1`) and
+a two-sided **95% Student-t margin of error** (`moe_95_ms`, `mean_pm_moe_95_ms`)
+for the mean timing, computed from the completed runs. If fewer than two runs
+completed, `std_ms`, `moe_95_ms`, and `mean_pm_moe_95_ms` are left blank. CSV
+files use semicolons between columns and Vietnamese number formatting (for
+example `1.234,5`), so decimal commas remain unambiguous in spreadsheet
+programs.
 
 ## What is timed
 

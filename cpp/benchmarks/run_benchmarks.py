@@ -47,6 +47,7 @@ SUMMARY_FIELDS = (
     "status",
     "timeout_seconds",
     "mean_ms",
+    "std_ms",
     "moe_95_ms",
     "mean_pm_moe_95_ms",
     "median_ms",
@@ -260,6 +261,12 @@ def format_vietnamese_integer(value):
     return f"{value:,}".replace(",", ".")
 
 
+def sample_std(values):
+    if len(values) < 2:
+        return None
+    return statistics.stdev(values)
+
+
 def margin_of_error_95(values):
     count = len(values)
     if count < 2:
@@ -267,7 +274,7 @@ def margin_of_error_95(values):
     critical_value = T_CRITICAL_95.get(count)
     if critical_value is None:
         raise ValueError(f"No 95% t critical value configured for {count} samples")
-    standard_error = statistics.stdev(values) / math.sqrt(count)
+    standard_error = sample_std(values) / math.sqrt(count)
     return critical_value * standard_error
 
 
@@ -412,8 +419,10 @@ def run_batch(worker, dataset, dataset_dir, algorithm, timeout_seconds):
 def summarize_batch(batch, timeout_seconds):
     times = batch["times"]
     mean = statistics.mean(times) if times else None
+    std = sample_std(times)
     moe = margin_of_error_95(times)
     mean_display = format_vietnamese_number(mean) if mean is not None else ""
+    std_display = format_vietnamese_number(std) if std is not None else ""
     moe_display = format_vietnamese_number(moe) if moe is not None else ""
     timeout_display = (
         format_vietnamese_integer(int(timeout_seconds))
@@ -430,6 +439,7 @@ def summarize_batch(batch, timeout_seconds):
         "status": batch["status"],
         "timeout_seconds": timeout_display,
         "mean_ms": mean_display,
+        "std_ms": std_display,
         "moe_95_ms": moe_display,
         "mean_pm_moe_95_ms": (
             f"{mean_display} ± {moe_display}" if mean is not None and moe is not None else ""
