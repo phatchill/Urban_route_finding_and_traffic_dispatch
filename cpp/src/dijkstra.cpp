@@ -1,171 +1,128 @@
-﻿#include "../include/dijkstra.h"
+#include "../include/dijkstra.h"
 #include <limits>
+#include <utility> // swap: doi cho hai phan tu
 
-// 1. Dijkstra dung mang thuong - Do phuc tap O(V^2)
-DijkstraResult dijkstraArray(int n, const std::vector<std::vector<AdjEdge>>& adj, int src) {
-    double voCuc = std::numeric_limits<double>::infinity();
-
-    DijkstraResult ketQua;
-    ketQua.dist.assign(n, voCuc);      // Khoang cach ngan nhat tu dinh bat dau
-    ketQua.parent.assign(n, -1);     // Dinh cha de truy vet duong di
-    ketQua.relaxations = 0;          // So lan cap nhat canh
-
-    std::vector<bool> daTham(n, false); // Danh dau dinh da chot
-
-    if (src < 0 || src >= n) {
-        return ketQua;
-    }
-
-    ketQua.dist[src] = 0.0;
-
-    for (int buoc = 0; buoc < n; ++buoc) {
-        int dinhNhoNhat = -1;
-        double khoangCachNho = voCuc;
-
-        // Quet mang de tim dinh chua chot co khoang cach nho nhat
-        for (int i = 0; i < n; ++i) {
-            if (!daTham[i] && ketQua.dist[i] < khoangCachNho) {
-                khoangCachNho = ketQua.dist[i];
-                dinhNhoNhat = i;
-            }
-        }
-
-        if (dinhNhoNhat == -1) {
-            break;
-        }
-
-        daTham[dinhNhoNhat] = true; // Chot dinh nay
-
-        // Xet cac canh ke de cap nhat khoang cach
-        for (int i = 0; i < (int)adj[dinhNhoNhat].size(); ++i) {
-            int dinhKe = adj[dinhNhoNhat][i].to;
-            double trongSo = adj[dinhNhoNhat][i].weight;
-
-            if (dinhKe < 0 || dinhKe >= n || daTham[dinhKe]) {
-                continue;
-            }
-
-            if (ketQua.dist[dinhNhoNhat] + trongSo < ketQua.dist[dinhKe]) {
-                ketQua.dist[dinhKe] = ketQua.dist[dinhNhoNhat] + trongSo;
-                ketQua.parent[dinhKe] = dinhNhoNhat;
-                ketQua.relaxations++;
-            }
-        }
-    }
-
-    return ketQua;
-}
-
-// 2. Dijkstra dung Indexed Min-Heap (mang thuong) - Do phuc tap O((V + E) log V)
+// Dijkstra dung Indexed Min-Heap (cay nhi phan luu tren mang, co danh chi muc)
+// Do phuc tap: O((V + E) log V)
+// src (source): dinh xuat phat, adj (adjacency): danh sach ke
 DijkstraResult dijkstraIndexedHeap(int n, const std::vector<std::vector<AdjEdge>>& adj, int src) {
-    double voCuc = std::numeric_limits<double>::infinity();
+    // INF (Infinity): vo cuc
+    double INF = std::numeric_limits<double>::infinity();
 
-    DijkstraResult ketQua;
-    ketQua.dist.assign(n, voCuc);
-    ketQua.parent.assign(n, -1);
-    ketQua.relaxations = 0;
+    // res (result): ket qua tra ve
+    // dist (distance): khoang cach ngan nhat, parent: dinh cha tren duong di
+    // relaxations: so lan gian canh (cap nhat duong di ngan hon)
+    DijkstraResult res;
+    res.dist.assign(n, INF);
+    res.parent.assign(n, -1);
+    res.relaxations = 0;
 
-    std::vector<int> cayHeap(n, -1);     // Luu ma dinh tai vi tri i trong heap
-    std::vector<int> viTriTrongHeap(n, -1); // Luu vi tri cua dinh trong heap (-1 neu chua co)
-    std::vector<bool> daChot(n, false);  // Danh dau dinh da chot
-    int soLuongHeap = 0;
-
-    if (src < 0 || src >= n) {
-        return ketQua;
+    if (n <= 0 || src < 0 || src >= n) {
+        return res;
     }
 
-    // Dua dinh bat dau vao heap
-    ketQua.dist[src] = 0.0;
-    cayHeap[0] = src;
-    viTriTrongHeap[src] = 0;
-    soLuongHeap = 1;
+    // heap: mang luu ma dinh trong cay Min-Heap
+    // pos (position): mang luu vi tri hien tai cua moi dinh trong heap (-1 neu chua co)
+    // visited: danh dau dinh da duoc chot khoang cach ngan nhat
+    // heapSize: so luong phan tu hien tai trong heap
+    std::vector<int> heap(n, -1);
+    std::vector<int> pos(n, -1);
+    std::vector<bool> visited(n, false);
+    int heapSize = 0;
 
-    while (soLuongHeap > 0) {
-        // Lay dinh co khoang cach nho nhat o goc heap
-        int dinhHienTai = cayHeap[0];
-        soLuongHeap--;
+    // Dua dinh xuat phat vao goc heap
+    res.dist[src] = 0.0;
+    heap[0] = src;
+    pos[src] = 0;
+    heapSize = 1;
 
-        if (soLuongHeap > 0) {
-            int dinhCuoi = cayHeap[soLuongHeap];
-            cayHeap[0] = dinhCuoi;
-            viTriTrongHeap[dinhCuoi] = 0;
+    while (heapSize > 0) {
+        // 1. Lay dinh co khoang cach nho nhat o goc heap
+        // u: dinh hien tai dang xet
+        int u = heap[0];
+        pos[u] = -1;
+        heapSize--;
 
-            // Ha xuong de giu thu tu heap nho nhat o tren
-            int chiSo = 0;
+        // 2. Sift Down (ha xuong): dua dinh cuoi len goc roi day xuong dung vi tri
+        if (heapSize > 0) {
+            // last: dinh cuoi cung trong heap
+            int last = heap[heapSize];
+            heap[0] = last;
+            pos[last] = 0;
+
+            // idx (index): chi so vi tri dang xet trong mang heap
+            int idx = 0;
             while (true) {
-                int conTrai = 2 * chiSo + 1;
-                int conPhai = 2 * chiSo + 2;
-                int nhoNhat = chiSo;
+                // left/right: vi tri con trai/phai, smallest: vi tri nho nhat
+                int left = 2 * idx + 1;
+                int right = 2 * idx + 2;
+                int smallest = idx;
 
-                if (conTrai < soLuongHeap && ketQua.dist[cayHeap[conTrai]] < ketQua.dist[cayHeap[nhoNhat]]) {
-                    nhoNhat = conTrai;
+                if (left < heapSize && res.dist[heap[left]] < res.dist[heap[smallest]]) {
+                    smallest = left;
                 }
-                if (conPhai < soLuongHeap && ketQua.dist[cayHeap[conPhai]] < ketQua.dist[cayHeap[nhoNhat]]) {
-                    nhoNhat = conPhai;
+                if (right < heapSize && res.dist[heap[right]] < res.dist[heap[smallest]]) {
+                    smallest = right;
                 }
-                if (nhoNhat == chiSo) {
+                if (smallest == idx) {
                     break;
                 }
 
-                // Doi cho 2 dinh va cap nhat lai vi tri
-                int tamA = cayHeap[chiSo];
-                int tamB = cayHeap[nhoNhat];
-                cayHeap[chiSo] = tamB;
-                cayHeap[nhoNhat] = tamA;
-                viTriTrongHeap[tamB] = chiSo;
-                viTriTrongHeap[tamA] = nhoNhat;
+                // Doi cho 2 dinh va cap nhat lai mang vi tri pos
+                std::swap(heap[idx], heap[smallest]);
+                pos[heap[idx]] = idx;
+                pos[heap[smallest]] = smallest;
 
-                chiSo = nhoNhat;
+                idx = smallest;
             }
         }
-        viTriTrongHeap[dinhHienTai] = -1;
 
-        if (daChot[dinhHienTai]) {
-            continue;
-        }
-        daChot[dinhHienTai] = true; // Chot dinh nay
+        // 3. Chot dinh hien tai
+        visited[u] = true;
 
-        // Duyet cac canh ke
-        for (int i = 0; i < (int)adj[dinhHienTai].size(); ++i) {
-            int dinhKe = adj[dinhHienTai][i].to;
-            double trongSo = adj[dinhHienTai][i].weight;
+        // 4. Duyet cac canh ke va Relaxation (gian canh)
+        for (int i = 0; i < (int)adj[u].size(); ++i) {
+            // v: dinh ke, weight: trong so canh (u -> v)
+            int v = adj[u][i].to;
+            double weight = adj[u][i].weight;
 
-            if (dinhKe < 0 || dinhKe >= n || daChot[dinhKe]) {
+            if (v < 0 || v >= n || visited[v] || weight < 0.0) {
                 continue;
             }
 
-            if (ketQua.dist[dinhHienTai] + trongSo < ketQua.dist[dinhKe]) {
-                ketQua.dist[dinhKe] = ketQua.dist[dinhHienTai] + trongSo;
-                ketQua.parent[dinhKe] = dinhHienTai;
-                ketQua.relaxations++;
+            // newDist (new distance): khoang cach moi neu di qua u den v
+            double newDist = res.dist[u] + weight;
+            if (newDist < res.dist[v]) {
+                res.dist[v] = newDist;
+                res.parent[v] = u;
+                res.relaxations++;
 
-                // Them moi neu chua co trong heap, sau do day len neu nho hon cha
-                int chiSo = viTriTrongHeap[dinhKe];
-                if (chiSo == -1) {
-                    chiSo = soLuongHeap;
-                    cayHeap[chiSo] = dinhKe;
-                    viTriTrongHeap[dinhKe] = chiSo;
-                    soLuongHeap++;
+                // Them vao heap neu chua co (pos[v] == -1)
+                int idx = pos[v];
+                if (idx == -1) {
+                    idx = heapSize;
+                    heap[idx] = v;
+                    pos[v] = idx;
+                    heapSize++;
                 }
 
-                while (chiSo > 0) {
-                    int chiSoCha = (chiSo - 1) / 2;
-                    if (ketQua.dist[cayHeap[chiSo]] >= ketQua.dist[cayHeap[chiSoCha]]) {
+                // Sift Up (day len): doi cho voi nut cha neu khoang cach nho hon
+                while (idx > 0) {
+                    // parentIdx (parent index): chi so nut cha
+                    int parentIdx = (idx - 1) / 2;
+                    if (res.dist[heap[idx]] >= res.dist[heap[parentIdx]]) {
                         break;
                     }
 
-                    int tamA = cayHeap[chiSo];
-                    int tamB = cayHeap[chiSoCha];
-                    cayHeap[chiSo] = tamB;
-                    cayHeap[chiSoCha] = tamA;
-                    viTriTrongHeap[tamB] = chiSo;
-                    viTriTrongHeap[tamA] = chiSoCha;
+                    std::swap(heap[idx], heap[parentIdx]);
+                    pos[heap[idx]] = idx;
+                    pos[heap[parentIdx]] = parentIdx;
 
-                    chiSo = chiSoCha;
+                    idx = parentIdx;
                 }
             }
         }
     }
 
-    return ketQua;
+    return res;
 }
